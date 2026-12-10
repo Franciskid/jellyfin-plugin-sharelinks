@@ -2,7 +2,7 @@
     var pluginId = '68540b76-ee74-436d-85ff-2abc884bbea6';
     var copyLabel = 'Copy Stream URL';
     var actionLabel = 'ShareLink';
-    var clientVersion = '1.1.0-ui-2';
+    var clientVersion = '1.3.1.0';
     var allowedItemStorageKey = 'sharelinks.allowedItemId';
     var guestClassName = 'sharelinks-guest';
     var hiddenAttr = 'data-sharelinks-hidden';
@@ -462,7 +462,7 @@
         var overlay = document.createElement('div');
         overlay.id = 'ShareLinksUnavailable';
         overlay.setAttribute('role', 'alertdialog');
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;'
+        overlay.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:100000;display:flex;align-items:center;justify-content:center;'
             + 'background:rgba(16,16,16,0.96);color:#fff;font-family:inherit;padding:16px;box-sizing:border-box;';
 
         var panel = document.createElement('div');
@@ -1938,7 +1938,9 @@
         var style = document.createElement('style');
         style.id = 'ShareLinksUiStyle';
         style.textContent = [
-            '.sharelinks-overlay{position:fixed;inset:0;z-index:999999;background:rgba(0,0,0,.58);display:grid;place-items:center;padding:24px;opacity:0;transition:opacity .16s ease;}',
+            // QtWebEngine 5.15 uses Chromium 83, which drops the inset shorthand.
+            '.sharelinks-overlay{position:fixed;top:0;right:0;bottom:0;left:0;z-index:999999;background:rgba(0,0,0,.58);'
+                + 'display:flex;align-items:center;justify-content:center;padding:24px;opacity:0;transition:opacity .16s ease;}',
             '.sharelinks-overlay.is-visible{opacity:1;}',
             '.sharelinks-dialog{width:min(520px,100%);max-height:calc(100vh - 48px);overflow-y:auto;box-sizing:border-box;background:var(--background-color,#202020);color:var(--text-color,#fff);box-shadow:0 18px 60px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:22px;}',
             '.sharelinks-title{font-size:1.25rem;line-height:1.3;margin:0 0 14px;font-weight:600;}',
