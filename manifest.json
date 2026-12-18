@@ -9,6 +9,14 @@
         "imageUrl": "",
         "versions": [
             {
+                "version": "1.4.0.0",
+                "changelog": "Shared seasons and episodes play again (#34). Guests sent one season or one episode got \"Series not found\" on Jellyfin 12, or an empty queue on 10.11, and playback never started. Guests no longer save watch progress by default, so people on a multi-use link don't start where someone else stopped (#33). Turn on \"Save guest watch progress\" in the plugin settings to keep the old behavior.",
+                "targetAbi": "10.11.0.0",
+                "sourceUrl": "https://github.com/Franciskid/jellyfin-plugin-sharelinks/releases/download/v1.4.0.0/sharelinks_1.4.0.0.zip",
+                "checksum": "1169a7f8b4cb2495f849072ae6706152",
+                "timestamp": "2026-12-18T15:18:36Z"
+            },
+            {
                 "version": "1.3.1.0",
                 "changelog": "Fixes the ShareLink dialog opening offscreen in Jellyfin Media Player 1.12.0 and other Chromium 83 clients (#30). The create and result dialogs are centered, and the guest recovery screen stays within the viewport when a shared title is unavailable.",
                 "targetAbi": "10.11.0.0",
