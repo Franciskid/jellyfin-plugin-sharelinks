@@ -10,6 +10,8 @@ using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.LiveTv;
 using MediaBrowser.Controller.Session;
@@ -42,6 +44,7 @@ public sealed class GuestPluginApiGuardTests : IDisposable
     private readonly TempStore _temp = new();
     private readonly Mock<IUserManager> _users = new();
     private readonly Mock<ILibraryManager> _library = new();
+    private readonly Mock<IDtoService> _dto = new();
     private readonly Mock<IPluginManager> _plugins = new();
     private readonly Mock<ISyncPlayManager> _syncPlay = new();
     private readonly Mock<ISessionManager> _sessions = new();
@@ -57,11 +60,13 @@ public sealed class GuestPluginApiGuardTests : IDisposable
         _users.Setup(u => u.GetUserById(_guest.Id)).Returns(_guest);
         _users.Setup(u => u.GetUserById(_regular.Id)).Returns(_regular);
         _plugins.SetupGet(p => p.Plugins).Returns(Array.Empty<LocalPlugin>());
+        _dto.Setup(d => d.GetBaseItemDto(It.IsAny<BaseItem>(), It.IsAny<DtoOptions>(), It.IsAny<User?>(), It.IsAny<BaseItem?>()))
+            .Returns((BaseItem item, DtoOptions _, User? _, BaseItem? _) => new BaseItemDto { Id = item.Id, Name = item.Name });
         _sessions
             .Setup(s => s.LogSessionActivity(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<User>()))
             .ReturnsAsync((string _, string _, string _, string _, string _, User user) => new SessionInfo(_sessions.Object, NullLogger.Instance) { Id = "s-" + user.Id, UserId = user.Id });
         _watchParty = new WatchPartyService(_syncPlay.Object, _sessions.Object, _users.Object, _temp.Store, NullLogger<WatchPartyService>.Instance);
-        _guard = new GuestPluginApiGuard(_users.Object, _library.Object, _plugins.Object, _temp.Store, _watchParty, NullLogger<GuestPluginApiGuard>.Instance);
+        _guard = new GuestPluginApiGuard(_users.Object, _library.Object, _dto.Object, _plugins.Object, _temp.Store, _watchParty, NullLogger<GuestPluginApiGuard>.Instance);
     }
 
     [Fact]
@@ -344,6 +349,68 @@ public sealed class GuestPluginApiGuardTests : IDisposable
         _library.Setup(l => l.GetItemById(movie.Id)).Returns(movie);
         var notAlbum = await Run(_guest, "UserLibrary", "GetItem", Args(("itemId", movie.Id)), result: new NotFoundResult());
         Assert.IsType<NotFoundResult>(notAlbum.Executed!.Result);
+    }
+
+    [Fact]
+    public async Task TheEpisodesOfASeriesTheGuestCannotOpenAreTheOnesTheyCan()
+    {
+        var series = TestSupport.Item<Series>("Shared Series");
+        var season = TestSupport.Item<Season>("Season 2");
+        var first = TestSupport.Item<Episode>("Episode 1");
+        var second = TestSupport.Item<Episode>("Episode 2");
+        var third = TestSupport.Item<Episode>("Episode 3");
+        _library.Setup(l => l.GetItemById(series.Id)).Returns(series);
+        _library.Setup(l => l.GetItemById(season.Id)).Returns(season);
+        _library.Setup(l => l.GetItemList(It.Is<InternalItemsQuery>(q => q.User == _guest && q.Recursive && q.ParentId == series.Id)))
+            .Returns(new List<BaseItem> { first, second, third });
+        _library.Setup(l => l.GetItemList(It.Is<InternalItemsQuery>(q => q.User == _guest && q.Recursive && q.ParentId == season.Id)))
+            .Returns(new List<BaseItem> { second });
+
+        // Jellyfin 12 refuses the whole list because the series itself is out of reach.
+        var run = await Run(_guest, "TvShows", "GetEpisodes", Args(("seriesId", series.Id), ("startItemId", second.Id), ("limit", 100)), result: new NotFoundObjectResult("Series not found"));
+        var page = Assert.IsType<QueryResult<BaseItemDto>>(Assert.IsType<OkObjectResult>(run.Executed!.Result).Value);
+        Assert.Equal(new[] { second.Id, third.Id }, page.Items.Select(i => i.Id));
+        Assert.Equal(2, page.TotalRecordCount);
+
+        // A season the guest cannot open either, when only an episode was sent.
+        run = await Run(_guest, "TvShows", "GetEpisodes", Args(("seriesId", series.Id), ("seasonId", season.Id)), result: new NotFoundObjectResult("No season exists"));
+        page = Assert.IsType<QueryResult<BaseItemDto>>(Assert.IsType<OkObjectResult>(run.Executed!.Result).Value);
+        Assert.Equal(second.Id, Assert.Single(page.Items).Id);
+
+        // Jellyfin 10.11 answers an empty list instead.
+        run = await Run(_guest, "TvShows", "GetEpisodes", Args(("seriesId", series.Id)), result: new OkObjectResult(new QueryResult<BaseItemDto>(Array.Empty<BaseItemDto>())));
+        page = Assert.IsType<QueryResult<BaseItemDto>>(Assert.IsType<OkObjectResult>(run.Executed!.Result).Value);
+        Assert.Equal(3, page.Items.Count);
+
+        // A list Jellyfin could fill itself is left alone.
+        var own = new QueryResult<BaseItemDto>(new[] { new BaseItemDto { Id = first.Id } });
+        run = await Run(_guest, "TvShows", "GetEpisodes", Args(("seriesId", series.Id)), result: new OkObjectResult(own));
+        Assert.Same(own, Assert.IsType<OkObjectResult>(run.Executed!.Result).Value);
+
+        run = await Run(_guest, "TvShows", "GetEpisodes", Args(("seriesId", series.Id), ("adjacentTo", third.Id)), result: new NotFoundObjectResult("Series not found"));
+        page = Assert.IsType<QueryResult<BaseItemDto>>(Assert.IsType<OkObjectResult>(run.Executed!.Result).Value);
+        Assert.Equal(new[] { second.Id, third.Id }, page.Items.Select(i => i.Id));
+    }
+
+    [Fact]
+    public async Task EpisodesStayNotFoundWithNothingTheGuestCanOpen()
+    {
+        var series = TestSupport.Item<Series>("Other Series");
+        _library.Setup(l => l.GetItemById(series.Id)).Returns(series);
+        _library.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>())).Returns(new List<BaseItem>());
+
+        var run = await Run(_guest, "TvShows", "GetEpisodes", Args(("seriesId", series.Id)), result: new NotFoundObjectResult("Series not found"));
+        Assert.IsType<NotFoundObjectResult>(run.Executed!.Result);
+
+        // Not a series at all.
+        var movie = TestSupport.Item<Movie>();
+        _library.Setup(l => l.GetItemById(movie.Id)).Returns(movie);
+        run = await Run(_guest, "TvShows", "GetEpisodes", Args(("seriesId", movie.Id)), result: new NotFoundObjectResult("Series not found"));
+        Assert.IsType<NotFoundObjectResult>(run.Executed!.Result);
+
+        // Someone who can open the series gets Jellyfin's own answer, untouched.
+        var regular = await Run(_regular, "TvShows", "GetEpisodes", Args(("seriesId", series.Id)), result: new NotFoundObjectResult("Series not found"));
+        Assert.IsType<NotFoundObjectResult>(regular.Executed!.Result);
     }
 
     [Fact]

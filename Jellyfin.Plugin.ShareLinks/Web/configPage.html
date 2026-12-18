@@ -233,6 +233,14 @@
 
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label>
+                                <input is="emby-checkbox" type="checkbox" id="SaveGuestPlaybackProgress" />
+                                <span>Save guest watch progress</span>
+                            </label>
+                            <div class="fieldDescription">Lets guests resume where they stopped and marks what they watched as played. Off, every guest starts from the beginning. Everyone on a multi-use link shares one account, so with this on they also share one resume point.</div>
+                        </div>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label>
                                 <input is="emby-checkbox" type="checkbox" id="GuestModeLockdownEnabled" />
                                 <span>Guest lockdown</span>
                             </label>
@@ -314,6 +322,7 @@
                     page.querySelector('#AllowTranscoding').checked = cfg.AllowTranscoding !== false;
                     page.querySelector('#AllowRemuxing').checked = cfg.AllowRemuxing !== false;
                     page.querySelector('#GuestRemoteBitrateLimitMbps').value = cfg.GuestRemoteBitrateLimitMbps || 0;
+                    page.querySelector('#SaveGuestPlaybackProgress').checked = cfg.SaveGuestPlaybackProgress === true;
                     page.querySelector('#CleanupIntervalMinutes').value = cfg.CleanupIntervalMinutes || 60;
                     page.querySelector('#OneUseDefault').checked = cfg.OneUseDefault !== false;
                     page.querySelector('#WatchPartyEnabled').checked = cfg.WatchPartyEnabled !== false;
@@ -648,6 +657,7 @@
                     cfg.GuestHiddenSelectors = page.querySelector('#GuestHiddenSelectors').value;
                     cfg.AllowTranscoding = page.querySelector('#AllowTranscoding').checked;
                     cfg.AllowRemuxing = page.querySelector('#AllowRemuxing').checked;
+                    cfg.SaveGuestPlaybackProgress = page.querySelector('#SaveGuestPlaybackProgress').checked;
                     cfg.GuestRemoteBitrateLimitMbps = Math.min(Math.max(parseInt(page.querySelector('#GuestRemoteBitrateLimitMbps').value, 10) || 0, 0), 2000);
                     cfg.CleanupIntervalMinutes = parseInt(page.querySelector('#CleanupIntervalMinutes').value, 10) || 60;
                     cfg.OneUseDefault = page.querySelector('#OneUseDefault').checked;

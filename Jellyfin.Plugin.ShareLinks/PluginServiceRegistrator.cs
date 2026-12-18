@@ -44,5 +44,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<IShareLinkCleanupService>(provider => provider.GetRequiredService<ShareLinkCleanupService>());
         serviceCollection.AddHostedService<StartupCleanupHostedService>();
         serviceCollection.AddHostedService<WatchPartyMonitorHostedService>();
+        serviceCollection.AddHostedService<GuestWatchProgressService>();
     }
 }
