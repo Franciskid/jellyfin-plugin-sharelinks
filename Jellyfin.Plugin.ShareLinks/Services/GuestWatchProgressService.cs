@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Database.Implementations.Entities;
+using Jellyfin.Plugin.ShareLinks.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
@@ -12,7 +13,7 @@ namespace Jellyfin.Plugin.ShareLinks.Services;
 
 /// <summary>
 /// Keeps guests from leaving a resume point or a watched mark behind, unless the
-/// admin turned <see cref="Configuration.PluginConfiguration.SaveGuestPlaybackProgress"/> on.
+/// admin turned <see cref="PluginConfiguration.SaveGuestPlaybackProgress"/> on.
 /// </summary>
 /// <remarks>
 /// Every viewer of a multi-use link is the same Jellyfin user, so whatever one of them
@@ -76,9 +77,10 @@ public sealed class GuestWatchProgressService : IHostedService
         };
     }
 
-    private void OnUserDataSaved(object? sender, UserDataSaveEventArgs e)
+    /// <summary>Clears what a guest's playback just saved, when the configuration says to.</summary>
+    public void Handle(UserDataSaveEventArgs e, PluginConfiguration? config)
     {
-        var config = Plugin.Instance?.Configuration;
+        ArgumentNullException.ThrowIfNull(e);
         if (config is null || !config.Enabled || config.SaveGuestPlaybackProgress || e.Item is null || !ShouldClear(e.SaveReason, e.UserData))
         {
             return;
@@ -99,6 +101,11 @@ public sealed class GuestWatchProgressService : IHostedService
             // A failure here must not fail the playback report that triggered it.
             _logger.LogWarning(ex, "ShareLinks: could not clear a guest's progress on {Item}.", e.Item.Name);
         }
+    }
+
+    private void OnUserDataSaved(object? sender, UserDataSaveEventArgs e)
+    {
+        Handle(e, Plugin.Instance?.Configuration);
     }
 
     private static bool IsGuest(User? user)

@@ -393,6 +393,47 @@ public sealed class GuestPluginApiGuardTests : IDisposable
     }
 
     [Fact]
+    public async Task TheEpisodeListForAGuestHonoursSeasonNumberAndPaging()
+    {
+        var series = TestSupport.Item<Series>("Paged Series");
+        var episodes = Enumerable.Range(1, 5).Select(i => (BaseItem)TestSupport.Item<Episode>("Episode " + i)).ToList();
+        _library.Setup(l => l.GetItemById(series.Id)).Returns(series);
+        _library.Setup(l => l.GetItemList(It.Is<InternalItemsQuery>(q => q.ParentId == series.Id && q.ParentIndexNumber == null)))
+            .Returns(episodes);
+        _library.Setup(l => l.GetItemList(It.Is<InternalItemsQuery>(q => q.ParentId == series.Id && q.ParentIndexNumber == 2)))
+            .Returns(episodes.Take(1).ToList());
+
+        var run = await Run(_guest, "TvShows", "GetEpisodes", Args(("seriesId", series.Id), ("startIndex", 1), ("limit", 2)), result: new NotFoundObjectResult("Series not found"));
+        var page = Assert.IsType<QueryResult<BaseItemDto>>(Assert.IsType<OkObjectResult>(run.Executed!.Result).Value);
+        Assert.Equal(new[] { episodes[1].Id, episodes[2].Id }, page.Items.Select(i => i.Id));
+        Assert.Equal(5, page.TotalRecordCount);
+        Assert.Equal(1, page.StartIndex);
+
+        run = await Run(_guest, "TvShows", "GetEpisodes", Args(("seriesId", series.Id), ("season", 2)), result: new NotFoundObjectResult("Series not found"));
+        page = Assert.IsType<QueryResult<BaseItemDto>>(Assert.IsType<OkObjectResult>(run.Executed!.Result).Value);
+        Assert.Equal(episodes[0].Id, Assert.Single(page.Items).Id);
+
+        // Every lookup that decides what the guest sees is made as the guest, and so
+        // goes through their share tag, and the episodes are described as the guest sees them.
+        _library.Verify(l => l.GetItemList(It.Is<InternalItemsQuery>(q => q.User == null || q.User.Id != _guest.Id)), Times.Never);
+        _dto.Verify(d => d.GetBaseItemDto(It.IsAny<BaseItem>(), It.IsAny<DtoOptions>(), It.Is<User?>(u => u == null || u.Id != _guest.Id), It.IsAny<BaseItem?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task OtherTvShowsCallsAreLeftAlone()
+    {
+        var series = TestSupport.Item<Series>("Hidden Series");
+        _library.Setup(l => l.GetItemById(series.Id)).Returns(series);
+        _library.Setup(l => l.GetItemList(It.IsAny<InternalItemsQuery>())).Returns(new List<BaseItem> { TestSupport.Item<Episode>() });
+
+        // The series and its seasons stay out of reach: only the episode list is answered.
+        var run = await Run(_guest, "TvShows", "GetSeasons", Args(("seriesId", series.Id)), result: new NotFoundResult());
+        Assert.IsType<NotFoundResult>(run.Executed!.Result);
+        run = await Run(_guest, "UserLibrary", "GetItem", Args(("itemId", series.Id)), result: new NotFoundResult());
+        Assert.IsType<NotFoundResult>(run.Executed!.Result);
+    }
+
+    [Fact]
     public async Task EpisodesStayNotFoundWithNothingTheGuestCanOpen()
     {
         var series = TestSupport.Item<Series>("Other Series");

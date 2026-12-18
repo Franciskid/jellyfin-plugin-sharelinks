@@ -338,6 +338,16 @@ hidden. A watch-party guest is already in your group.
 dotnet test Jellyfin.Plugin.ShareLinks.Tests
 ```
 
+The guest flow also runs against real servers in Docker, since some breakages only come from a
+change in Jellyfin itself. It builds the plugin, starts each version on a fresh config with a small
+generated show, and checks what a guest sharing a series, a season or an episode can list, play and
+leave behind:
+
+```
+tests/e2e/run.sh                # 10.11.11 and 12.4
+tests/e2e/run.sh 12.5 10.11.0   # any jellyfin/jellyfin image tags
+```
+
 ## License
 
 Developed by [Franciskid](https://github.com/Franciskid). Licensed under the [GPL-3.0](LICENSE),
