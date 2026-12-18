@@ -40,6 +40,13 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public int GuestRemoteBitrateLimitMbps { get; set; } = 0;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether guests leave a resume point and watched
+    /// marks behind. Off by default: every viewer of a multi-use link is the same user,
+    /// so one viewer's progress would decide where the next one starts.
+    /// </summary>
+    public bool SaveGuestPlaybackProgress { get; set; }
+
     /// <summary>Gets or sets the cleanup interval, in minutes.</summary>
     public int CleanupIntervalMinutes { get; set; } = 60;
 

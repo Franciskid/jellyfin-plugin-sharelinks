@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
+using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Plugin.ShareLinks.Models;
 using Jellyfin.Plugin.ShareLinks.Services;
@@ -13,9 +14,11 @@ using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
+using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.LiveTv;
 using MediaBrowser.Model.Dto;
+using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Querying;
 using MediaBrowser.Model.SyncPlay;
 using Microsoft.AspNetCore.Mvc;
@@ -58,6 +61,7 @@ public sealed class GuestPluginApiGuard : IAsyncActionFilter
 {
     private const string CoreApiAssemblyName = "Jellyfin.Api";
     private const string UserLibraryControllerName = "UserLibrary";
+    private const string TvShowsControllerName = "TvShows";
     private const string DeviceIdClaim = "Jellyfin-DeviceId";
 
     /// <summary>Text arguments that can name an item, and so a Live TV channel.</summary>
@@ -74,6 +78,7 @@ public sealed class GuestPluginApiGuard : IAsyncActionFilter
 
     private readonly IUserManager _userManager;
     private readonly ILibraryManager _libraryManager;
+    private readonly IDtoService _dtoService;
     private readonly IPluginManager _pluginManager;
     private readonly ShareLinkStore _store;
     private readonly WatchPartyService _watchPartyService;
@@ -83,6 +88,7 @@ public sealed class GuestPluginApiGuard : IAsyncActionFilter
     public GuestPluginApiGuard(
         IUserManager userManager,
         ILibraryManager libraryManager,
+        IDtoService dtoService,
         IPluginManager pluginManager,
         ShareLinkStore store,
         WatchPartyService watchPartyService,
@@ -90,6 +96,7 @@ public sealed class GuestPluginApiGuard : IAsyncActionFilter
     {
         _userManager = userManager;
         _libraryManager = libraryManager;
+        _dtoService = dtoService;
         _pluginManager = pluginManager;
         _store = store;
         _watchPartyService = watchPartyService;
@@ -171,6 +178,11 @@ public sealed class GuestPluginApiGuard : IAsyncActionFilter
         var executed = await next().ConfigureAwait(false);
         try
         {
+            if (core is not null)
+            {
+                AnswerEpisodesOfSharedSeason(context, executed, core, guest);
+            }
+
             DropItemsGuestCannotOpen(executed, guest);
             if (core is not null)
             {
@@ -268,6 +280,144 @@ public sealed class GuestPluginApiGuard : IAsyncActionFilter
             IsFolder = true,
             NormalizationGain = album.NormalizationGain
         });
+    }
+
+    /// <summary>
+    /// The web client asks for a series' episode list before it plays any episode, and
+    /// gives up when the episode it was asked to play is not in it. A guest sent one
+    /// season or one episode cannot open the series, since tagging it would hand over
+    /// every other season. Jellyfin 12 then answers "Series not found", and 10.11 only
+    /// lists episodes of seasons the caller can open, which a guest sent a single
+    /// episode cannot. When a guest gets no episodes of a series that exists, they get
+    /// the episodes of it they can open instead, and nothing else. A series with none
+    /// of those is answered as before.
+    /// </summary>
+    private void AnswerEpisodesOfSharedSeason(ActionExecutingContext context, ActionExecutedContext executed, ControllerActionDescriptor core, User guest)
+    {
+        if (!string.Equals(core.ControllerName, TvShowsControllerName, StringComparison.Ordinal)
+            || !string.Equals(core.ActionName, "GetEpisodes", StringComparison.Ordinal)
+            || !(IsNotFound(executed.Result) || IsEmptyPage(executed.Result))
+            || Argument<Guid>(context, "seriesId") is not { } seriesId
+            || TryGetItem(seriesId) is not Series series)
+        {
+            return;
+        }
+
+        // Jellyfin goes by the season id alone when there is one.
+        BaseItem parent = series;
+        if (Argument<Guid>(context, "seasonId") is { } seasonId)
+        {
+            if (TryGetItem(seasonId) is not Season season)
+            {
+                return;
+            }
+
+            parent = season;
+        }
+
+        var dtoOptions = new DtoOptions
+        {
+            Fields = context.ActionArguments.TryGetValue("fields", out var fields) && fields is ItemFields[] requested ? requested : Array.Empty<ItemFields>(),
+            EnableImages = Argument<bool>(context, "enableImages") ?? true
+        };
+        if (Argument<int>(context, "imageTypeLimit") is { } imageTypeLimit)
+        {
+            dtoOptions.ImageTypeLimit = imageTypeLimit;
+        }
+
+        if (Argument<bool>(context, "enableUserData") is { } enableUserData)
+        {
+            dtoOptions.EnableUserData = enableUserData;
+        }
+
+        if (context.ActionArguments.TryGetValue("enableImageTypes", out var types) && types is ImageType[] { Length: > 0 } imageTypes)
+        {
+            dtoOptions.ImageTypes = imageTypes;
+        }
+
+        var query = new InternalItemsQuery(guest)
+        {
+            ParentId = parent.Id,
+            Recursive = true,
+            IncludeItemTypes = new[] { BaseItemKind.Episode },
+            ParentIndexNumber = parent is Series ? Argument<int>(context, "season") : null,
+            OrderBy = new[]
+            {
+                (ItemSortBy.ParentIndexNumber, SortOrder.Ascending),
+                (ItemSortBy.IndexNumber, SortOrder.Ascending),
+                (ItemSortBy.SortName, SortOrder.Ascending)
+            },
+            DtoOptions = dtoOptions
+        };
+        if (!guest.DisplayMissingEpisodes)
+        {
+            query.IsMissing = false;
+        }
+
+        IEnumerable<BaseItem> episodes = _libraryManager.GetItemList(query);
+        if (Argument<bool>(context, "isMissing") is { } isMissing)
+        {
+            episodes = episodes.Where(item => item is Episode episode && episode.IsMissingEpisode == isMissing);
+        }
+
+        var list = episodes.ToList();
+        if (list.Count == 0)
+        {
+            return;
+        }
+
+        // An alternate version is not in the list, so the list is kept whole for one;
+        // the client then starts from the top. Its primary is not looked up because
+        // Video.PrimaryVersionId changed type in Jellyfin 12.
+        if (Argument<Guid>(context, "startItemId") is { } startItemId && list.Exists(item => item.Id.Equals(startItemId)))
+        {
+            list = list.SkipWhile(item => !item.Id.Equals(startItemId)).ToList();
+        }
+
+        if (Argument<Guid>(context, "adjacentTo") is { } adjacentTo && !adjacentTo.Equals(Guid.Empty))
+        {
+            var index = list.FindIndex(item => item.Id.Equals(adjacentTo));
+            list = index < 0 ? new List<BaseItem>() : list.Skip(Math.Max(index - 1, 0)).Take(index == 0 ? 2 : 3).ToList();
+        }
+
+        if (Argument<ItemSortBy>(context, "sortBy") == ItemSortBy.Random)
+        {
+            list = list.OrderBy(_ => Random.Shared.Next()).ToList();
+        }
+
+        var startIndex = Argument<int>(context, "startIndex");
+        IEnumerable<BaseItem> page = list;
+        if (startIndex.HasValue)
+        {
+            page = page.Skip(startIndex.Value);
+        }
+
+        if (Argument<int>(context, "limit") is { } limit)
+        {
+            page = page.Take(limit);
+        }
+
+        // One at a time: the list overload gained a parameter in Jellyfin 12, and this
+        // build has to load on 10.11 too.
+        var dtos = page.Select(item => _dtoService.GetBaseItemDto(item, dtoOptions, guest)).ToArray();
+        executed.Result = new OkObjectResult(new QueryResult<BaseItemDto>(startIndex, list.Count, dtos));
+        _logger.LogDebug(
+            "ShareLinks: listed {Count} episode(s) of {Series} for guest {UserName}, who cannot open the series or season itself.",
+            list.Count,
+            series.Name,
+            guest.Username);
+    }
+
+    /// <summary>A value-type action argument, or null when the request left it out.</summary>
+    private static T? Argument<T>(ActionExecutingContext context, string name)
+        where T : struct
+    {
+        return context.ActionArguments.TryGetValue(name, out var value) && value is T typed ? typed : null;
+    }
+
+    private static bool IsEmptyPage(IActionResult? result)
+    {
+        return result is ObjectResult { Value: QueryResult<BaseItemDto> { Items.Count: 0 } };
     }
 
     private static bool IsNotFound(IActionResult? result)

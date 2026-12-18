@@ -105,7 +105,9 @@ sequenceDiagram
 | Collections and playlists are walked in full | Their members are linked, not children, so nothing reaches them through tag inheritance. Each member gets the tag, and so does everything below it. |
 | Removing a tag searches the whole library for it | Items dropped from a collection or playlist after it was shared still carry the tag. The search finds them, even when the collection itself was deleted. |
 | Playlists get the guest added read only | Jellyfin decides who sees a playlist from its share list, not from tags. The guest is removed again on teardown. |
+| A guest who can't open a series still gets its episode list | The web client fetches the series' episode list before it plays any episode, and stops if that fails. A guest sent one season or one episode can't open the series, so Jellyfin 12 answers "Series not found" and 10.11 an empty list. The guest gets the episodes of that series they can open instead, and nothing else. |
 | A guest asking for the album of a track they can play gets a stand-in | The web client fetches a track's album for its loudness gain before playing it, and stops if that fails. Tagging the album would hand over its other tracks, so the guest gets the album's id, name and gain only. |
+| Guests leave no watch progress by default | Every viewer of a multi-use link is the same Jellyfin user, so one viewer's resume point would decide where the next one starts. Jellyfin has no per-user switch for this, so the plugin clears the guest's position and watched state as soon as Jellyfin saves it. |
 | Share tags are put back when Jellyfin drops them | A guide refresh replaces a channel's tags with the tuner's, and a metadata refresh replaces any item's tags with its NFO's or provider's. The guest would stay signed in but be unable to open the title. The cleanup pass and the guest's own page load put the share tag back, and the server log says when it did. |
 
 ## What can be shared
@@ -163,8 +165,9 @@ A multi-use link works for everyone you send it to until it expires. Anyone with
 - The limit, 10 by default, caps how many people **start** watching at the same time. It is not a
   cap on how many people use the link in total. Sessions end, and each redemption issues its own
   token. Revoke the link if you need a hard stop.
-- One account means shared playback position and shared watch state. Use single-use links if that
-  matters.
+- Guests leave no watch progress by default, so every viewer starts from the beginning. If you turn
+  **Save guest watch progress** on, everyone on a multi-use link shares one resume point and one
+  watched state.
 - A viewer over the limit receives a "try again later" page. Nobody watching is disturbed.
 
 ## Managing links
@@ -203,6 +206,7 @@ Transformation usually fixes it.
 | Public base URL override | Forces the host used to build links, instead of the request host | derived |
 | Guest username prefix | Prefix for the temporary accounts | `share-` |
 | Allow transcoding / remuxing | Whether guest playback may transcode or remux | on |
+| Save guest watch progress | Lets guests resume where they stopped and marks what they watched as played. Off means every guest starts from the beginning | off |
 | Bitrate limit for guests | Caps guest streams from outside the local network, like a user's remote bitrate limit. Shown while transcoding is on. 0 uses the server's own Internet streaming limit | 0 |
 | Cleanup interval | How often the background cleanup runs | 60 min |
 | Maximum viewers per multi-use link | Concurrent viewers on one multi-use link. 0 means no limit | 10 |
@@ -332,6 +336,16 @@ hidden. A watch-party guest is already in your group.
 
 ```
 dotnet test Jellyfin.Plugin.ShareLinks.Tests
+```
+
+The guest flow also runs against real servers in Docker, since some breakages only come from a
+change in Jellyfin itself. It builds the plugin, starts each version on a fresh config with a small
+generated show, and checks what a guest sharing a series, a season or an episode can list, play and
+leave behind:
+
+```
+tests/e2e/run.sh                # 10.11.11 and 12.4
+tests/e2e/run.sh 12.5 10.11.0   # any jellyfin/jellyfin image tags
 ```
 
 ## License
