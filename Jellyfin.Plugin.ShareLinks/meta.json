@@ -5,8 +5,8 @@
   "targetAbi": "10.11.0.0",
   "framework": "net9.0",
   "owner": "Franciskid",
-  "overview": "Secure expiring guest-share links and watch parties for Jellyfin.",
-  "description": "Adds secure, expiring share links for Jellyfin items with JSON-backed storage, token hashing, and cleanup scaffolding.",
+  "overview": "Temporary expiring guest share links and SyncPlay watch parties for any item in your Jellyfin library.",
+  "description": "Share a movie, TV show, season, episode, music, photos, book, collection, playlist, folder, or Live TV channel with an expiring link and no guest account. Supports single-use links, multi-use links, SyncPlay watch parties with host-only control, non-admin sharing, server-enforced confinement via Jellyfin tag policies and plugin route filtering, and scheduled cleanup.",
   "category": "General",
   "timestamp": "2026-12-18T14:57:43.0000000Z"
 }

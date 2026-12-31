@@ -2,8 +2,8 @@
     {
         "guid": "68540b76-ee74-436d-85ff-2abc884bbea6",
         "name": "ShareLinks",
-        "description": "Adds secure, expiring guest-share links for Jellyfin items using temporary hidden users, one-use token redemption, restrictive policies, and scheduled cleanup.",
-        "overview": "Temporary guest links and watch parties for anything in your Jellyfin library.",
+        "description": "Share a movie, TV show, season, episode, music, photos, book, collection, playlist, folder, or Live TV channel with an expiring link and no guest account. Supports single-use links, multi-use links, SyncPlay watch parties with host-only control, non-admin sharing, server-enforced confinement via Jellyfin tag policies and plugin route filtering, and scheduled cleanup.",
+        "overview": "Temporary expiring guest share links and SyncPlay watch parties for any item in your Jellyfin library.",
         "owner": "Franciskid",
         "category": "General",
         "imageUrl": "",

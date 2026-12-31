@@ -1,18 +1,19 @@
-# ShareLinks for Jellyfin
+# ShareLinks for Jellyfin: temporary guest share links and watch parties
 
-Share a movie, tv show, specific episode, some music, photos, a book, a collection, a playlist, a folder or a Live TV
-channel with a link. The person you send it to does not need an account and can only access what
-you shared. You choose when the link expires. Or make it a watch party: everyone who opens the
-link joins a SyncPlay group with you.
+ShareLinks is a Jellyfin plugin for sharing a movie, TV show, season, single episode, music, photos,
+a book, a collection, a playlist, a folder, or a Live TV channel with an expiring link. Guests need
+no Jellyfin account. Access confinement and expiry run on the server, and selecting **Watch
+together** turns any share into a SyncPlay watch party where guests join your group as soon as the
+page loads.
 
-`Jellyfin 10.11 and 12` · `.NET 9` · `no account for the guest` · `access restricted on the server` · `automatic cleanup`
+`Jellyfin 10.11 and 12` · `.NET 9` · `no guest account` · `SyncPlay watch parties` · `server-enforced confinement` · `automatic cleanup`
 
-ShareLinks adds a **ShareLink** entry to the context menu of anything that can be shared.
-Choose an expiry date and copy the link. Whoever opens it goes straight to the shared title,
-already signed in with a temporary account. When the link expires,
-the account and the temporary tag are removed.
+The plugin adds a **ShareLink** entry to the item context menu in Jellyfin Web. Pick an expiry time
+and copy the link. Visitors open the URL and land straight on the shared title under a temporary
+guest account; when the link expires or you revoke it, ShareLinks deletes that account and strips
+the share tag.
 
-<img width="1500" height="820" alt="Create guest link dialog on a movie page, with Watch together ticked" src="docs/images/create-dialog.jpg" />
+<img width="1500" height="820" alt="Jellyfin ShareLinks create guest link dialog on a movie page, with Watch together selected" src="docs/images/create-dialog.jpg" />
 
 ---
 
@@ -309,7 +310,7 @@ and in French.
 
 **1. Open the context menu on an item and choose ShareLink**
 
-<img width="206" height="132" alt="ShareLink at the bottom of the item menu" src="docs/images/item-menu.png" />
+<img width="206" height="132" alt="Jellyfin ShareLinks entry at the bottom of the item menu" src="docs/images/item-menu.png" />
 
 **2. Choose who can use it, then pick an expiry**
 
@@ -317,20 +318,20 @@ Tick **Let several people use this link** for a multi-use link, and **Watch toge
 party. A preset button creates the link straight away; the date field plus **Create** sets an exact
 expiry.
 
-<img width="520" height="716" alt="Create guest link popup with multi-use and Watch together ticked" src="docs/images/expiry-picker.png" />
+<img width="520" height="716" alt="Jellyfin ShareLinks create guest link popup with multi-use and Watch together selected" src="docs/images/expiry-picker.png" />
 
 **3. Copy the link**
 
 It is already on your clipboard. For a watch party you are in the SyncPlay group from this point.
 
-<img width="520" height="372" alt="Watch party link copied, with the share URL" src="docs/images/generated-link.png" />
+<img width="520" height="372" alt="Jellyfin ShareLinks watch party link copied with the share URL" src="docs/images/generated-link.png" />
 
 **4. The guest lands on the title**
 
 Whoever opens the link is signed in and taken to the shared title, with home, menu and search
 hidden. A watch-party guest is already in your group.
 
-<img width="1500" height="820" alt="The shared movie as a guest sees it, with only the SyncPlay and Cast to Device buttons left in the header" src="docs/images/guest-view.jpg" />
+<img width="1500" height="820" alt="Jellyfin ShareLinks guest view showing only the shared movie with SyncPlay and Cast buttons in the header" src="docs/images/guest-view.jpg" />
 
 ## Tests
 
@@ -347,6 +348,12 @@ leave behind:
 tests/e2e/run.sh                # 10.11.11 and 12.4
 tests/e2e/run.sh 12.5 10.11.0   # any jellyfin/jellyfin image tags
 ```
+
+## Other Jellyfin plugins
+
+- [AI Search for Jellyfin](https://github.com/Franciskid/jellyfin-plugin-ai-search): natural-language and semantic library search with a local vector index for Ollama and OpenAI-compatible APIs.
+- [Keycloak Sync for Jellyfin](https://github.com/Franciskid/jellyfin-plugin-keycloak-sync): Keycloak sign-in for TV, mobile, desktop, and web clients without LDAP, with Keycloak-to-Jellyfin and Seerr sync.
+- [Editor's Choice fork for Jellyfin](https://github.com/Franciskid/jellyfin-editors-choice-plugin): Netflix-style featured home banner slider for Jellyfin 12.1+ with ordered image loading and optional hero poster mode.
 
 ## License
 
